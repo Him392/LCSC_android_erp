@@ -159,7 +159,8 @@ object MaterialQrCodeExporter {
         val modelText = component.name?.trim()?.takeIf { it.isNotEmpty() }
             ?: component.mpn?.trim()?.takeIf { it.isNotEmpty() }
             ?: component.partNumber.trim()
-        val categoryText = component.category?.trim()?.takeIf { it.isNotEmpty() } ?: modelText
+        val headerInfo = resolveHeaderInfo(component, modelText)
+        val headerText = headerInfo.headerText
         val packageText = component.packageName?.trim()?.takeIf { it.isNotEmpty() }
 
         val bannerInnerPad = 18f * scale
@@ -217,14 +218,14 @@ object MaterialQrCodeExporter {
         val titleMaxWidth = (titleMaxRight - (bannerLeft + bannerInnerPad)).coerceAtLeast(1f)
         headerTitlePaint.textSize = fitSingleLineTextSize(
             paint = headerTitlePaint,
-            text = categoryText,
+            text = headerText,
             maxWidth = titleMaxWidth,
             maxHeight = bannerHeight * 0.72f,
             minSize = 30f * scale,
             maxSize = (if (isCompactHeight) 62f else 68f) * scale
         )
         val ellipsizedHeader = TextUtils.ellipsize(
-            categoryText,
+            headerText,
             headerTitlePaint,
             titleMaxWidth,
             TextUtils.TruncateAt.END
@@ -277,8 +278,11 @@ object MaterialQrCodeExporter {
         )
 
         // 3. Right / bottom text block: bold model + unified brand/params/LCSC part number
-        val showModelLine = !modelText.equals(categoryText, ignoreCase = true)
-        val secondarySummary = exporterSecondarySummary(component)
+        val showModelLine = !modelText.equals(headerText, ignoreCase = true)
+        val secondarySummary = exporterSecondarySummary(
+            component = component,
+            excludedKey = headerInfo.promotedSpecKey
+        )
         val mergedDetails = buildList {
             component.brand?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
             secondarySummary?.let(::add)
@@ -431,17 +435,85 @@ object MaterialQrCodeExporter {
         return best
     }
 
-    private fun exporterSecondarySummary(component: ComponentDetail): String? {
+    internal data class LabelHeaderInfo(
+        val headerText: String,
+        val promotedSpecKey: String?
+    )
+
+    internal fun resolveHeaderInfo(
+        component: ComponentDetail,
+        fallbackModel: String = component.name?.trim()?.takeIf { it.isNotEmpty() }
+            ?: component.mpn?.trim()?.takeIf { it.isNotEmpty() }
+            ?: component.partNumber.trim()
+    ): LabelHeaderInfo {
+        val category = component.category?.trim()?.takeIf { it.isNotEmpty() }
+        val promoted = findPrimarySpec(component.specifications, category)
+        val baseTitle = category ?: fallbackModel
+
+        if (promoted == null) {
+            return LabelHeaderInfo(headerText = baseTitle, promotedSpecKey = null)
+        }
+        val (specKey, specValue) = promoted
+        val headerText = if (baseTitle.contains(specValue, ignoreCase = true)) {
+            baseTitle
+        } else {
+            "$specValue · $baseTitle"
+        }
+        return LabelHeaderInfo(headerText = headerText, promotedSpecKey = specKey)
+    }
+
+    private fun findPrimarySpec(
+        specifications: Map<String, String>,
+        category: String?
+    ): Pair<String, String>? {
+        if (specifications.isEmpty()) return null
+
+        val alwaysPrimaryKeys = listOf(
+            "阻值",
+            "容值",
+            "标称容量",
+            "电感值",
+            "电感量",
+            "感值",
+            "标称频率",
+            "频率"
+        )
+        alwaysPrimaryKeys.forEach { key ->
+            val value = specifications[key]?.trim()?.takeIf { it.isNotEmpty() }
+            if (value != null) return key to value
+        }
+
+        val cat = category.orEmpty()
+        val categoryKeys = when {
+            cat.contains("磁珠", ignoreCase = true) -> listOf("阻抗@频率", "阻抗")
+            cat.contains("稳压", ignoreCase = true) ||
+                cat.contains("LDO", ignoreCase = true) ||
+                cat.contains("DC-DC", ignoreCase = true) -> listOf("输出电压", "稳压值(标称值)", "稳压值")
+            cat.contains("保险丝", ignoreCase = true) -> listOf("保持电流", "熔断电流", "额定电流")
+            else -> emptyList()
+        }
+        categoryKeys.forEach { key ->
+            val value = specifications[key]?.trim()?.takeIf { it.isNotEmpty() }
+            if (value != null) return key to value
+        }
+        return null
+    }
+
+    internal fun exporterSecondarySummary(
+        component: ComponentDetail,
+        excludedKey: String? = null
+    ): String? {
         val preferredKeys = listOf("电阻类型", "阻值", "容值", "精度", "功率")
         return buildList {
             preferredKeys.forEach { key ->
+                if (key == excludedKey) return@forEach
                 component.specifications[key]
                     ?.trim()
                     ?.takeIf { it.isNotEmpty() }
                     ?.let(::add)
             }
             component.specifications
-                .filterKeys { it !in preferredKeys }
+                .filterKeys { it != excludedKey && it !in preferredKeys }
                 .toSortedMap()
                 .values
                 .map(String::trim)
