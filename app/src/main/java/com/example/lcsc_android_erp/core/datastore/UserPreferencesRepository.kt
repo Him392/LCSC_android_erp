@@ -38,11 +38,8 @@ class UserPreferencesRepository(
                 usePresetFallback = true
             ),
             printerType = preferences[PRINTER_TYPE]
-                ?.takeIf {
-                    it == PRINTER_TYPE_AUTO ||
-                        it == PRINTER_TYPE_DELI_Q5 ||
-                        it == PRINTER_TYPE_HPRT_HM_T260L
-                }
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
                 ?: PRINTER_TYPE_AUTO,
             showPrinterTab = preferences[SHOW_PRINTER_TAB] ?: false,
             printSettings = PrintSettings(
@@ -113,11 +110,7 @@ class UserPreferencesRepository(
     }
 
     suspend fun setPrinterType(printerType: String) {
-        val normalizedType = when (printerType.trim().lowercase()) {
-            PRINTER_TYPE_DELI_Q5 -> PRINTER_TYPE_DELI_Q5
-            PRINTER_TYPE_HPRT_HM_T260L -> PRINTER_TYPE_HPRT_HM_T260L
-            else -> PRINTER_TYPE_AUTO
-        }
+        val normalizedType = printerType.trim().lowercase().ifEmpty { PRINTER_TYPE_AUTO }
         dataStore.edit { preferences ->
             preferences[PRINTER_TYPE] = normalizedType
         }

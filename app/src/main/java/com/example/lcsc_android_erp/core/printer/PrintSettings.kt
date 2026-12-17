@@ -66,11 +66,11 @@ data class PrintSettings(
 
     companion object {
         const val MIN_LABEL_WIDTH_MM = 15
-        const val MAX_LABEL_WIDTH_MM = 50
+        const val MAX_LABEL_WIDTH_MM = 110
         const val DEFAULT_LABEL_WIDTH_MM = 50
 
         const val MIN_LABEL_HEIGHT_MM = 10
-        const val MAX_LABEL_HEIGHT_MM = 120
+        const val MAX_LABEL_HEIGHT_MM = 200
         const val DEFAULT_LABEL_HEIGHT_MM = 30
 
         const val MIN_COPIES = 1
@@ -78,12 +78,14 @@ data class PrintSettings(
         const val DEFAULT_COPIES = 1
 
         val PRESET_LABEL_SIZES = listOf(
-            LabelSizePreset(50, 30),
             LabelSizePreset(40, 30),
+            LabelSizePreset(50, 30),
             LabelSizePreset(40, 20),
             LabelSizePreset(30, 20),
             LabelSizePreset(50, 40),
             LabelSizePreset(48, 30),
+            LabelSizePreset(70, 50),
+            LabelSizePreset(100, 150),
         )
     }
 }

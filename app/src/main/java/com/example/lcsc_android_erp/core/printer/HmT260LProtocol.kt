@@ -172,13 +172,14 @@ object HmT260LProtocol {
         height: Int,
         sliceMaxRawBytes: Int = LZO_SLICE_MAX_RAW_BYTES,
     ): List<ByteArray> {
-        require(widthBytes in 1..MAX_PRINT_HEAD_WIDTH_BYTES) { "invalid widthBytes: $widthBytes" }
+        require(widthBytes in 1..512) { "invalid widthBytes: $widthBytes" }
         require(height > 0) { "invalid height: $height" }
         require(monoData.size == widthBytes * height) {
             "monoData size ${monoData.size} != widthBytes($widthBytes) * height($height)"
         }
 
-        val linesPerSlice = (sliceMaxRawBytes / widthBytes).coerceAtLeast(1)
+        val effectiveSliceMax = if (sliceMaxRawBytes > 0) sliceMaxRawBytes else monoData.size
+        val linesPerSlice = (effectiveSliceMax / widthBytes).coerceAtLeast(1)
         val slices = mutableListOf<ByteArray>()
         var y = 0
         while (y < height) {
@@ -209,7 +210,7 @@ object HmT260LProtocol {
         widthBytes: Int,
         height: Int,
     ): ByteArray {
-        require(widthBytes in 1..MAX_PRINT_HEAD_WIDTH_BYTES) { "invalid widthBytes: $widthBytes" }
+        require(widthBytes in 1..512) { "invalid widthBytes: $widthBytes" }
         require(height > 0) { "invalid height: $height" }
         require(monoData.size == widthBytes * height) {
             "monoData size ${monoData.size} != widthBytes($widthBytes) * height($height)"
