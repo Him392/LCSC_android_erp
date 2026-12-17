@@ -353,5 +353,26 @@
     <string name="settings_printer">Printer &amp; Print Settings</string>
     <string name="settings_show_printer_tab">Show Printer Tab</string>
     <string name="settings_show_printer_tab_summary">Display the Printer tab in the bottom bar; still accessible from Settings and label previews when off</string>
+    <string name="settings_lcsc_account">LCSC Mall Account</string>
+    <string name="settings_lcsc_account_logged_in">Signed in (%1$d cookies synced) · Tap to manage or sign in again</string>
+    <string name="settings_lcsc_account_logged_out">Not signed in · Frequent queries may hit a login wall; tap to sign in</string>
+    <string name="settings_lcsc_account_login_required">LCSC requires sign-in to continue querying; tap to sign in</string>
+    <string name="lcsc_login_title">LCSC Mall Login</string>
+    <string name="lcsc_login_status_logged_in">Signed in · %1$d cookies synced</string>
+    <string name="lcsc_login_done">Done</string>
+    <string name="lcsc_login_open_passport">Login Page</string>
+    <string name="lcsc_login_open_search_sync">Sync Search</string>
+    <string name="lcsc_login_verify_api">Test Query</string>
+    <string name="lcsc_login_verifying">Testing…</string>
+    <string name="lcsc_login_verify_success">Query OK: %1$s (Session active)</string>
+    <string name="lcsc_login_verify_failed">Unable to fetch product data. Complete sign-in or tap Sync Search first.</string>
+    <string name="lcsc_login_switch_mobile_ua">Mobile UA</string>
+    <string name="lcsc_login_switch_desktop_ua">Desktop UA</string>
+    <string name="lcsc_login_logout">Sign Out</string>
+    <string name="lcsc_login_logout_done">LCSC session cleared</string>
+    <string name="lcsc_login_synced_toast">LCSC login cookies synced</string>
+    <string name="lcsc_login_auto_syncing_search">Sign-in detected, syncing search session cookies…</string>
+    <string name="lcsc_login_required_banner">LCSC login required to continue querying component details</string>
+    <string name="lcsc_login_go_login">Sign In</string>
     <string name="printer_settings_summary">%1$d×%2$d mm · Density: %3$s · %4$s · %5$d copy(s)</string>
 </resources>

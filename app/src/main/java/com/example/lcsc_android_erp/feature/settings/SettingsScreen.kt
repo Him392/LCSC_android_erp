@@ -59,6 +59,7 @@ private const val GITEE_URL = "https://gitee.com/BrokenClient/LCSC_android_erp"
 @Composable
 fun SettingsRoute(
     onOpenPrinterSettings: () -> Unit = {},
+    onOpenLcscLogin: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -68,6 +69,7 @@ fun SettingsRoute(
     )
     val uiState = viewModel.uiState.collectAsStateWithLifecycle()
     val printerState by appContainer.q5PrinterManager.state.collectAsStateWithLifecycle()
+    val lcscSessionState by appContainer.lcscSessionManager.state.collectAsStateWithLifecycle()
     val preferences by appContainer.userPreferencesRepository.preferences.collectAsStateWithLifecycle(
         initialValue = UserPreferences()
     )
@@ -83,10 +85,19 @@ fun SettingsRoute(
         append(" · ")
         append(preferences.printSettings.formatSummary(context))
     }
+    val lcscAccountSubtitle = when {
+        lcscSessionState.loginRequired -> context.getString(R.string.settings_lcsc_account_login_required)
+        lcscSessionState.isLoggedIn -> context.getString(
+            R.string.settings_lcsc_account_logged_in,
+            lcscSessionState.cookieCount
+        )
+        else -> context.getString(R.string.settings_lcsc_account_logged_out)
+    }
     SettingsScreen(
         modifier = modifier,
         uiState = uiState.value,
         printerSummary = printerSubtitle,
+        lcscAccountSummary = lcscAccountSubtitle,
         showPrinterTab = preferences.showPrinterTab,
         onShowPrinterTabChange = { show ->
             coroutineScope.launch {
@@ -94,6 +105,7 @@ fun SettingsRoute(
             }
         },
         onOpenPrinterSettings = onOpenPrinterSettings,
+        onOpenLcscLogin = onOpenLcscLogin,
         onLanguageSelected = viewModel::onLanguageSelected,
         onExportInventory = viewModel::exportInventory,
         onImportInventory = viewModel::importInventory,
@@ -105,9 +117,11 @@ fun SettingsRoute(
 fun SettingsScreen(
     uiState: SettingsUiState,
     printerSummary: String = "",
+    lcscAccountSummary: String = "",
     showPrinterTab: Boolean = false,
     onShowPrinterTabChange: (Boolean) -> Unit = {},
     onOpenPrinterSettings: () -> Unit = {},
+    onOpenLcscLogin: () -> Unit = {},
     onLanguageSelected: (String) -> Unit,
     onExportInventory: (android.net.Uri) -> Unit,
     onImportInventory: (android.net.Uri) -> Unit,
@@ -150,6 +164,14 @@ fun SettingsScreen(
 
             item {
                 Column {
+                    SettingsActionRow(
+                        title = stringResource(R.string.settings_lcsc_account),
+                        subtitle = lcscAccountSummary.ifBlank {
+                            stringResource(R.string.settings_lcsc_account_logged_out)
+                        },
+                        onClick = onOpenLcscLogin
+                    )
+                    HorizontalDivider()
                     SettingsActionRow(
                         title = stringResource(R.string.settings_printer),
                         subtitle = printerSummary.ifBlank { stringResource(R.string.printer_status_idle) },

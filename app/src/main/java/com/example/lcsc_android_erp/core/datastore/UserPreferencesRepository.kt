@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.example.lcsc_android_erp.core.printer.PrintAlignment
 import com.example.lcsc_android_erp.core.printer.PrintDensityLevel
@@ -21,6 +22,8 @@ data class UserPreferences(
     val recentLocationColors: List<String> = emptyList(),
     val printerType: String = UserPreferencesRepository.PRINTER_TYPE_AUTO,
     val showPrinterTab: Boolean = false,
+    val lcscLoggedIn: Boolean = false,
+    val lcscLastLoginAt: Long = 0L,
     val printSettings: PrintSettings = PrintSettings()
 )
 
@@ -42,6 +45,8 @@ class UserPreferencesRepository(
                 ?.takeIf { it.isNotEmpty() }
                 ?: PRINTER_TYPE_AUTO,
             showPrinterTab = preferences[SHOW_PRINTER_TAB] ?: false,
+            lcscLoggedIn = preferences[LCSC_LOGGED_IN] ?: false,
+            lcscLastLoginAt = preferences[LCSC_LAST_LOGIN_AT] ?: 0L,
             printSettings = PrintSettings(
                 labelWidthMm = preferences[PRINT_LABEL_WIDTH_MM] ?: PrintSettings.DEFAULT_LABEL_WIDTH_MM,
                 labelHeightMm = preferences[PRINT_LABEL_HEIGHT_MM] ?: PrintSettings.DEFAULT_LABEL_HEIGHT_MM,
@@ -119,6 +124,13 @@ class UserPreferencesRepository(
     suspend fun setShowPrinterTab(show: Boolean) {
         dataStore.edit { preferences ->
             preferences[SHOW_PRINTER_TAB] = show
+        }
+    }
+
+    suspend fun setLcscLoginState(loggedIn: Boolean, loginAt: Long) {
+        dataStore.edit { preferences ->
+            preferences[LCSC_LOGGED_IN] = loggedIn
+            preferences[LCSC_LAST_LOGIN_AT] = if (loggedIn) loginAt else 0L
         }
     }
 
@@ -228,6 +240,8 @@ class UserPreferencesRepository(
         val RECENT_LOCATION_COLORS = stringPreferencesKey("recent_location_colors")
         val PRINTER_TYPE = stringPreferencesKey("printer_type")
         val SHOW_PRINTER_TAB = booleanPreferencesKey("show_printer_tab")
+        val LCSC_LOGGED_IN = booleanPreferencesKey("lcsc_logged_in")
+        val LCSC_LAST_LOGIN_AT = longPreferencesKey("lcsc_last_login_at")
         val PRINT_LABEL_WIDTH_MM = intPreferencesKey("print_label_width_mm")
         val PRINT_LABEL_HEIGHT_MM = intPreferencesKey("print_label_height_mm")
         val PRINT_DENSITY = intPreferencesKey("print_density")

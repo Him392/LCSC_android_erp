@@ -361,5 +361,26 @@
     <string name="settings_printer">打印机与打印设置</string>
     <string name="settings_show_printer_tab">底部栏显示“打印机”</string>
     <string name="settings_show_printer_tab_summary">开启后在底部导航栏显示打印机入口；关闭后仍可在设置或打印预览中进入</string>
+    <string name="settings_lcsc_account">立创商城账号</string>
+    <string name="settings_lcsc_account_logged_in">已登录（已同步 %1$d 条 Cookie）· 点击管理或重新登录</string>
+    <string name="settings_lcsc_account_logged_out">未登录 · 频繁查询可能触发立创登录限制，点击前往登录</string>
+    <string name="settings_lcsc_account_login_required">立创商城要求登录后才能继续查询，点击前往登录</string>
+    <string name="lcsc_login_title">立创商城登录</string>
+    <string name="lcsc_login_status_logged_in">已登录 · 已同步 %1$d 条 Cookie</string>
+    <string name="lcsc_login_done">完成</string>
+    <string name="lcsc_login_open_passport">登录页</string>
+    <string name="lcsc_login_open_search_sync">同步搜索页</string>
+    <string name="lcsc_login_verify_api">测试查询</string>
+    <string name="lcsc_login_verifying">测试中…</string>
+    <string name="lcsc_login_verify_success">查询成功：%1$s（Cookie 已生效）</string>
+    <string name="lcsc_login_verify_failed">未能读取物料数据，请先完成登录或点击“同步搜索页”后再试</string>
+    <string name="lcsc_login_switch_mobile_ua">切移动版</string>
+    <string name="lcsc_login_switch_desktop_ua">切桌面版</string>
+    <string name="lcsc_login_logout">退出登录</string>
+    <string name="lcsc_login_logout_done">已清除立创商城登录状态</string>
+    <string name="lcsc_login_synced_toast">已同步立创商城登录 Cookie</string>
+    <string name="lcsc_login_auto_syncing_search">检测到登录成功，正在自动同步搜索页 Cookie…</string>
+    <string name="lcsc_login_required_banner">立创商城触发登录限制，登录后即可恢复正常查询</string>
+    <string name="lcsc_login_go_login">去登录</string>
     <string name="printer_settings_summary">%1$d×%2$d mm · 浓度:%3$s · %4$s · %5$d份</string>
 </resources>

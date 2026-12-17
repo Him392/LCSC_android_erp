@@ -92,6 +92,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import com.example.lcsc_android_erp.LcscApplication
 import com.example.lcsc_android_erp.R
 import com.example.lcsc_android_erp.core.datastore.UserPreferences
+import com.example.lcsc_android_erp.core.network.LcscSessionState
 import com.example.lcsc_android_erp.core.printer.PrintSettings
 import com.example.lcsc_android_erp.core.printer.PrinterConnectionState
 import com.example.lcsc_android_erp.core.printer.Q5PrinterManager
@@ -118,6 +119,7 @@ private const val MANUAL_INBOUND_DEFAULT_LOCATION_CODE = "A1"
 fun InboundRoute(
     onViewInventoryItem: (String, String) -> Unit = { _, _ -> },
     onOpenPrinterSettings: () -> Unit = {},
+    onOpenLcscLogin: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val appContainer = (LocalContext.current.applicationContext as LcscApplication).appContainer
@@ -125,6 +127,7 @@ fun InboundRoute(
         factory = InboundViewModel.factory(appContainer)
     )
     val uiState = viewModel.uiState.collectAsStateWithLifecycle()
+    val lcscSessionState by appContainer.lcscSessionManager.state.collectAsStateWithLifecycle()
     val preferences by appContainer.userPreferencesRepository.preferences.collectAsStateWithLifecycle(
         initialValue = UserPreferences()
     )
@@ -133,6 +136,7 @@ fun InboundRoute(
         uiState = uiState.value,
         q5PrinterManager = appContainer.q5PrinterManager,
         printSettings = preferences.printSettings,
+        lcscSessionState = lcscSessionState,
         onQrScanned = viewModel::onQrScanned,
         onContinueScanning = viewModel::clearScanResult,
         onManualSearch = viewModel::searchManual,
@@ -150,6 +154,7 @@ fun InboundRoute(
         },
         onViewInventoryItem = onViewInventoryItem,
         onOpenPrinterSettings = onOpenPrinterSettings,
+        onOpenLcscLogin = onOpenLcscLogin,
     )
 }
 
@@ -158,6 +163,7 @@ fun InboundScreen(
     uiState: InboundUiState,
     q5PrinterManager: Q5PrinterManager,
     printSettings: PrintSettings = PrintSettings(),
+    lcscSessionState: LcscSessionState = LcscSessionState(),
     onQrScanned: (String) -> Unit,
     onContinueScanning: () -> Unit,
     onManualSearch: (String) -> Unit,
@@ -166,6 +172,7 @@ fun InboundScreen(
     onConfirmInbound: (ComponentDetail, Int, String, String, String?, (String?) -> Unit) -> Unit,
     onViewInventoryItem: (String, String) -> Unit,
     onOpenPrinterSettings: () -> Unit = {},
+    onOpenLcscLogin: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -432,6 +439,31 @@ fun InboundScreen(
             onModeSelected = handleModeSelected,
             modifier = Modifier.fillMaxWidth()
         )
+
+        if (lcscSessionState.loginRequired) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.lcsc_login_required_banner),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(onClick = onOpenLcscLogin) {
+                        Text(text = stringResource(R.string.lcsc_login_go_login))
+                    }
+                }
+            }
+        }
 
         if (inboundMode == InboundMode.Scan) {
             Box(

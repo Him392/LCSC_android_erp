@@ -35,6 +35,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.lcsc_android_erp.LcscApplication
 import com.example.lcsc_android_erp.R
 import com.example.lcsc_android_erp.core.datastore.UserPreferences
+import com.example.lcsc_android_erp.feature.auth.LcscLoginRoute
 import com.example.lcsc_android_erp.feature.home.HomeRoute
 import com.example.lcsc_android_erp.feature.inbound.InboundRoute
 import com.example.lcsc_android_erp.feature.inventory.InventoryOpenRequest
@@ -99,49 +100,57 @@ fun LcscApp() {
         }
     }
 
+    val jumpToLcscLogin: () -> Unit = {
+        navController.navigate(Destination.LcscLogin.route) {
+            launchSingleTop = true
+        }
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         bottomBar = {
-            NavigationBar {
-                items.forEach { destination ->
-                    val selected = currentDestination?.hierarchy?.any { navDestination ->
-                        navDestination.route == destination.route
-                    } == true
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            if (selected) {
+            if (currentDestination?.route != Destination.LcscLogin.route) {
+                NavigationBar {
+                    items.forEach { destination ->
+                        val selected = currentDestination?.hierarchy?.any { navDestination ->
+                            navDestination.route == destination.route
+                        } == true
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                if (selected) {
+                                    if (destination.route == Destination.Inventory.route) {
+                                        inventoryResetToOverviewSignal++
+                                    }
+                                    return@NavigationBarItem
+                                }
                                 if (destination.route == Destination.Inventory.route) {
                                     inventoryResetToOverviewSignal++
                                 }
-                                return@NavigationBarItem
-                            }
-                            if (destination.route == Destination.Inventory.route) {
-                                inventoryResetToOverviewSignal++
-                            }
-                            navController.navigate(destination.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
+                                navController.navigate(destination.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
                                 }
-                                launchSingleTop = true
-                                restoreState = true
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = destination.icon,
+                                    contentDescription = stringResource(destination.labelRes)
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(destination.labelRes),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = destination.icon,
-                                contentDescription = stringResource(destination.labelRes)
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = stringResource(destination.labelRes),
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }
@@ -159,7 +168,8 @@ fun LcscApp() {
             composable(Destination.Inbound.route) {
                 InboundRoute(
                     onViewInventoryItem = jumpToInventoryItem,
-                    onOpenPrinterSettings = jumpToPrinter
+                    onOpenPrinterSettings = jumpToPrinter,
+                    onOpenLcscLogin = jumpToLcscLogin
                 )
             }
             composable(Destination.Search.route) {
@@ -168,6 +178,11 @@ fun LcscApp() {
             composable(Destination.Printer.route) {
                 PrinterRoute(
                     onBack = if (preferences.showPrinterTab) null else ({ navController.popBackStack() })
+                )
+            }
+            composable(Destination.LcscLogin.route) {
+                LcscLoginRoute(
+                    onBack = { navController.popBackStack() }
                 )
             }
             composable(Destination.Inventory.route) {
@@ -179,7 +194,10 @@ fun LcscApp() {
                 )
             }
             composable(Destination.Settings.route) {
-                SettingsRoute(onOpenPrinterSettings = jumpToPrinter)
+                SettingsRoute(
+                    onOpenPrinterSettings = jumpToPrinter,
+                    onOpenLcscLogin = jumpToLcscLogin
+                )
             }
         }
     }
@@ -194,6 +212,7 @@ private sealed class Destination(
     data object Inbound : Destination("inbound", R.string.nav_inbound, Icons.Outlined.QrCodeScanner)
     data object Search : Destination("search", R.string.nav_search, Icons.Outlined.Search)
     data object Printer : Destination("printer", R.string.nav_printer, Icons.Outlined.Print)
+    data object LcscLogin : Destination("lcsc_login", R.string.lcsc_login_title, Icons.Outlined.Settings)
     data object Inventory : Destination("inventory", R.string.nav_inventory, Icons.Outlined.Inventory2)
     data object Settings : Destination("settings", R.string.nav_settings, Icons.Outlined.Settings)
 }
