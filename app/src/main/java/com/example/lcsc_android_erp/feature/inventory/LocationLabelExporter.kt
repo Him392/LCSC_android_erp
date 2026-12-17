@@ -278,12 +278,25 @@ object LocationLabelExporter {
 
         val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
-            textSize = (if (isCompactHeight) 42f else 50f) * scale
             typeface = PrintTypeface.bold
         }
-        val countLayout = buildTextLayout(countLine, bodyPaint, textWidth, maxLines = 2)
-        val quantityLayout = buildTextLayout(quantityLine, bodyPaint, textWidth, maxLines = 2)
-        val lineGap = 18f * scale
+        val lineGap = 16f * scale
+        val maxBodySize = (if (isCompactHeight) 54f else 68f) * scale
+        val minBodySize = (if (isCompactHeight) 34f else 40f) * scale
+        var chosenSize = maxBodySize
+        var countLayout = buildTextLayout(countLine, bodyPaint.apply { textSize = chosenSize }, textWidth, maxLines = 2)
+        var quantityLayout = buildTextLayout(quantityLine, bodyPaint, textWidth, maxLines = 2)
+        while (
+            (countLayout.height + lineGap + quantityLayout.height > textAreaHeight ||
+                countLayout.getEllipsisCount(countLayout.lineCount - 1) > 0 ||
+                quantityLayout.getEllipsisCount(quantityLayout.lineCount - 1) > 0) &&
+            chosenSize > minBodySize
+        ) {
+            chosenSize = (chosenSize - 2f * scale).coerceAtLeast(minBodySize)
+            bodyPaint.textSize = chosenSize
+            countLayout = buildTextLayout(countLine, bodyPaint, textWidth, maxLines = 2)
+            quantityLayout = buildTextLayout(quantityLine, bodyPaint, textWidth, maxLines = 2)
+        }
         val totalTextHeight = countLayout.height + lineGap + quantityLayout.height
         var currentY = textAreaTop + ((textAreaHeight - totalTextHeight) / 2f).coerceAtLeast(0f)
 
@@ -311,7 +324,7 @@ object LocationLabelExporter {
         return StaticLayout.Builder
             .obtain(text, 0, text.length, paint, width)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(0f, 1.12f)
+            .setLineSpacing(0f, 1.06f)
             .setMaxLines(maxLines)
             .setEllipsize(TextUtils.TruncateAt.END)
             .build()

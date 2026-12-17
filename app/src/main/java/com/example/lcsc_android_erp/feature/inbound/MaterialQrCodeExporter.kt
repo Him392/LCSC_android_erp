@@ -251,7 +251,7 @@ object MaterialQrCodeExporter {
         val textWidth: Int
 
         if (isHorizontal) {
-            val sectionGap = 20f * scale
+            val sectionGap = 16f * scale
             qrSize = min(bodyHeight, (innerWidth - sectionGap) * 0.50f).coerceAtLeast(1f)
             qrLeft = pad
             qrTop = bodyTop + (bodyHeight - qrSize) / 2f
@@ -260,7 +260,7 @@ object MaterialQrCodeExporter {
             textAreaHeight = bodyHeight
             textWidth = (width - pad - textLeft).toInt().coerceAtLeast(1)
         } else {
-            val sectionGap = 16f * scale
+            val sectionGap = 14f * scale
             qrSize = min(innerWidth * 0.72f, bodyHeight * 0.54f).coerceAtLeast(1f)
             qrLeft = pad + (innerWidth - qrSize) / 2f
             qrTop = bodyTop
@@ -303,9 +303,9 @@ object MaterialQrCodeExporter {
                 paint = modelPaint,
                 text = modelText,
                 maxWidth = textWidth.toFloat(),
-                maxHeight = textAreaHeight * 0.30f,
-                minSize = (if (isCompactHeight) 30f else 36f) * scale,
-                maxSize = (if (isCompactHeight) 44f else 52f) * scale
+                maxHeight = textAreaHeight * 0.34f,
+                minSize = (if (isCompactHeight) 36f else 44f) * scale,
+                maxSize = (if (isCompactHeight) 56f else 68f) * scale
             )
             buildTextLayout(
                 text = modelText,
@@ -317,27 +317,31 @@ object MaterialQrCodeExporter {
             null
         }
 
-        val blockGap = if (modelLayout != null && mergedDetails.isNotBlank()) 14f * scale else 0f
+        val blockGap = if (modelLayout != null && mergedDetails.isNotBlank()) 10f * scale else 0f
         val remainingForDetails = (textAreaHeight - (modelLayout?.height ?: 0) - blockGap).coerceAtLeast(1f)
 
         val detailLayout = if (mergedDetails.isNotBlank()) {
-            val maxDetailSize = (if (isCompactHeight) 34f else 42f) * scale
-            val minDetailSize = (if (isCompactHeight) 24f else 28f) * scale
+            val maxDetailSize = (if (isCompactHeight) 46f else 60f) * scale
+            val minDetailSize = (if (isCompactHeight) 28f else 34f) * scale
             var chosenSize = maxDetailSize
             var bestLayout = buildTextLayout(
                 text = mergedDetails,
                 paint = detailPaint.apply { textSize = chosenSize },
                 width = textWidth,
-                maxLines = 6
+                maxLines = 8
             )
-            while (bestLayout.height > remainingForDetails && chosenSize > minDetailSize) {
+            while (
+                (bestLayout.height > remainingForDetails ||
+                    bestLayout.getEllipsisCount(bestLayout.lineCount - 1) > 0) &&
+                chosenSize > minDetailSize
+            ) {
                 chosenSize = (chosenSize - 2f * scale).coerceAtLeast(minDetailSize)
                 detailPaint.textSize = chosenSize
                 bestLayout = buildTextLayout(
                     text = mergedDetails,
                     paint = detailPaint,
                     width = textWidth,
-                    maxLines = 6
+                    maxLines = 8
                 )
             }
             bestLayout
@@ -388,7 +392,7 @@ object MaterialQrCodeExporter {
         return StaticLayout.Builder
             .obtain(text, 0, text.length, paint, width)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(0f, 1.12f)
+            .setLineSpacing(0f, 1.06f)
             .setMaxLines(maxLines)
             .setEllipsize(TextUtils.TruncateAt.END)
             .build()
