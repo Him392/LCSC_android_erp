@@ -347,5 +347,7 @@
     <string name="printer_action_self_test">打印自检页</string>
     <string name="printer_action_self_test_sent">自检页指令已发送。</string>
     <string name="printer_action_print_test_label">打印测试标签</string>
+    <string name="printer_open_settings">打印机设置</string>
+    <string name="settings_printer">打印机与打印设置</string>
     <string name="printer_settings_summary">%1$d×%2$d mm · 浓度:%3$s · %4$s · %5$d份</string>
 </resources>

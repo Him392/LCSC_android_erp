@@ -117,6 +117,7 @@ private const val MANUAL_INBOUND_DEFAULT_LOCATION_CODE = "A1"
 @Composable
 fun InboundRoute(
     onViewInventoryItem: (String, String) -> Unit = { _, _ -> },
+    onOpenPrinterSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val appContainer = (LocalContext.current.applicationContext as LcscApplication).appContainer
@@ -148,6 +149,7 @@ fun InboundRoute(
             )
         },
         onViewInventoryItem = onViewInventoryItem,
+        onOpenPrinterSettings = onOpenPrinterSettings,
     )
 }
 
@@ -163,6 +165,7 @@ fun InboundScreen(
     onRefreshExistingStock: (String) -> Unit,
     onConfirmInbound: (ComponentDetail, Int, String, String, String?, (String?) -> Unit) -> Unit,
     onViewInventoryItem: (String, String) -> Unit,
+    onOpenPrinterSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -765,6 +768,17 @@ fun InboundScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        TextButton(
+                            onClick = {
+                                qrPreviewComponent = null
+                                qrPreviewBitmap = null
+                                qrPreviewLoading = false
+                                onOpenPrinterSettings()
+                            },
+                            enabled = !qrPreviewSaving && !qrPreviewPrinting
+                        ) {
+                            Text(text = stringResource(R.string.printer_open_settings))
+                        }
                         if (qrPreviewPrinting || printerState.isPrinting) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),

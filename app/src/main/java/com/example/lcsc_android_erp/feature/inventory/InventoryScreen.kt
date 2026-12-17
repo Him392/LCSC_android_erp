@@ -129,6 +129,7 @@ fun InventoryRoute(
     openRequest: InventoryOpenRequest? = null,
     openRequestSignal: Int = 0,
     resetToOverviewSignal: Int = 0,
+    onOpenPrinterSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val appContainer = (LocalContext.current.applicationContext as LcscApplication).appContainer
@@ -155,6 +156,7 @@ fun InventoryRoute(
         uiState = uiState.value,
         q5PrinterManager = appContainer.q5PrinterManager,
         printSettings = preferences.printSettings,
+        onOpenPrinterSettings = onOpenPrinterSettings,
         onLocationSelected = viewModel::onLocationSelected,
         onDismissLocationDetail = viewModel::dismissLocationDetail,
         onOpenLocationSettings = viewModel::openLocationSettings,
@@ -184,6 +186,7 @@ fun InventoryScreen(
     uiState: InventoryUiState,
     q5PrinterManager: Q5PrinterManager,
     printSettings: PrintSettings = PrintSettings(),
+    onOpenPrinterSettings: () -> Unit = {},
     onLocationSelected: (StockLocationCell) -> Unit,
     onDismissLocationDetail: () -> Unit,
     onOpenLocationSettings: (Long) -> Unit,
@@ -298,6 +301,7 @@ fun InventoryScreen(
                 items = uiState.selectedLocationItems,
                 q5PrinterManager = q5PrinterManager,
                 printSettings = printSettings,
+                onOpenPrinterSettings = onOpenPrinterSettings,
                 onBack = onDismissLocationDetail,
                 onSave = onUpdateLocation,
                 onClearUpdateLocationError = onClearUpdateLocationError,
@@ -635,6 +639,7 @@ private fun InventoryLocationDetailScreen(
     items: List<LocationInventoryItem>,
     q5PrinterManager: Q5PrinterManager,
     printSettings: PrintSettings,
+    onOpenPrinterSettings: () -> Unit,
     onBack: () -> Unit,
     onSave: (Long, String, String?, String?, String, (String?) -> Unit) -> Unit,
     onClearUpdateLocationError: () -> Unit,
@@ -1137,6 +1142,17 @@ private fun InventoryLocationDetailScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        TextButton(
+                            onClick = {
+                                showPrintLabelDialog = false
+                                locationLabelBitmap = null
+                                locationLabelLoading = false
+                                onOpenPrinterSettings()
+                            },
+                            enabled = !locationLabelSaving && !locationLabelPrinting
+                        ) {
+                            Text(text = stringResource(R.string.printer_open_settings))
+                        }
                         if (locationLabelPrinting || printerState.isPrinting) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),

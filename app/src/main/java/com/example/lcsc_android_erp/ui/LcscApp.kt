@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -55,6 +56,16 @@ fun LcscApp() {
         )
         inventoryOpenRequestSignal++
         navController.navigate(Destination.Inventory.route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    val jumpToPrinter: () -> Unit = {
+        navController.navigate(Destination.Printer.route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
             }
@@ -97,7 +108,14 @@ fun LcscApp() {
                                 contentDescription = stringResource(destination.labelRes)
                             )
                         },
-                        label = { Text(text = stringResource(destination.labelRes)) }
+                        label = {
+                            Text(
+                                text = stringResource(destination.labelRes),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     )
                 }
             }
@@ -114,7 +132,10 @@ fun LcscApp() {
                 HomeRoute()
             }
             composable(Destination.Inbound.route) {
-                InboundRoute(onViewInventoryItem = jumpToInventoryItem)
+                InboundRoute(
+                    onViewInventoryItem = jumpToInventoryItem,
+                    onOpenPrinterSettings = jumpToPrinter
+                )
             }
             composable(Destination.Search.route) {
                 SearchRoute(onViewInventoryItem = jumpToInventoryItem)
@@ -126,11 +147,12 @@ fun LcscApp() {
                 InventoryRoute(
                     openRequest = inventoryOpenRequest,
                     openRequestSignal = inventoryOpenRequestSignal,
-                    resetToOverviewSignal = inventoryResetToOverviewSignal
+                    resetToOverviewSignal = inventoryResetToOverviewSignal,
+                    onOpenPrinterSettings = jumpToPrinter
                 )
             }
             composable(Destination.Settings.route) {
-                SettingsRoute()
+                SettingsRoute(onOpenPrinterSettings = jumpToPrinter)
             }
         }
     }
@@ -153,7 +175,7 @@ private val topLevelDestinations = listOf(
     Destination.Home,
     Destination.Inbound,
     Destination.Search,
-    // Destination.Printer,
+    Destination.Printer,
     Destination.Inventory,
     Destination.Settings
 )

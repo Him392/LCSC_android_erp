@@ -42,7 +42,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.lcsc_android_erp.LcscApplication
 import com.example.lcsc_android_erp.R
+import com.example.lcsc_android_erp.core.datastore.UserPreferences
 import com.example.lcsc_android_erp.core.datastore.UserPreferencesRepository
+import com.example.lcsc_android_erp.core.printer.PrinterConnectionState
+import com.example.lcsc_android_erp.core.printer.formatSummary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -52,16 +55,35 @@ private const val GITEE_URL = "https://gitee.com/BrokenClient/LCSC_android_erp"
 
 @Composable
 fun SettingsRoute(
+    onOpenPrinterSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val appContainer = (LocalContext.current.applicationContext as LcscApplication).appContainer
+    val context = LocalContext.current
+    val appContainer = (context.applicationContext as LcscApplication).appContainer
     val viewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModel.factory(appContainer)
     )
     val uiState = viewModel.uiState.collectAsStateWithLifecycle()
+    val printerState by appContainer.q5PrinterManager.state.collectAsStateWithLifecycle()
+    val preferences by appContainer.userPreferencesRepository.preferences.collectAsStateWithLifecycle(
+        initialValue = UserPreferences()
+    )
+    val printerSubtitle = buildString {
+        append(
+            if (printerState.connectionState == PrinterConnectionState.CONNECTED) {
+                printerState.connectionSummary
+            } else {
+                context.getString(R.string.printer_status_idle)
+            }
+        )
+        append(" · ")
+        append(preferences.printSettings.formatSummary(context))
+    }
     SettingsScreen(
         modifier = modifier,
         uiState = uiState.value,
+        printerSummary = printerSubtitle,
+        onOpenPrinterSettings = onOpenPrinterSettings,
         onLanguageSelected = viewModel::onLanguageSelected,
         onExportInventory = viewModel::exportInventory,
         onImportInventory = viewModel::importInventory,
@@ -72,6 +94,8 @@ fun SettingsRoute(
 @Composable
 fun SettingsScreen(
     uiState: SettingsUiState,
+    printerSummary: String = "",
+    onOpenPrinterSettings: () -> Unit = {},
     onLanguageSelected: (String) -> Unit,
     onExportInventory: (android.net.Uri) -> Unit,
     onImportInventory: (android.net.Uri) -> Unit,
@@ -114,6 +138,12 @@ fun SettingsScreen(
 
             item {
                 Column {
+                    SettingsActionRow(
+                        title = stringResource(R.string.settings_printer),
+                        subtitle = printerSummary.ifBlank { stringResource(R.string.printer_status_idle) },
+                        onClick = onOpenPrinterSettings
+                    )
+                    HorizontalDivider()
                     SettingsActionRow(
                         title = uiState.content.languageTitle,
                         subtitle = when (uiState.selectedLanguageTag) {
