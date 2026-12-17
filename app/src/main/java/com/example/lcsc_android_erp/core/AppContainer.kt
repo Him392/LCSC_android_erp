@@ -118,5 +118,8 @@ class AppContainer(context: Context) {
         remoteDataSource = LcscCatalogRemoteDataSource(okHttpClient)
     )
 
-    val q5PrinterManager = Q5PrinterManager(appContext)
+    val q5PrinterManager = Q5PrinterManager(
+        appContext = appContext,
+        userPreferencesRepository = userPreferencesRepository
+    )
 }

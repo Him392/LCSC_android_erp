@@ -91,8 +91,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import com.example.lcsc_android_erp.LcscApplication
 import com.example.lcsc_android_erp.R
+import com.example.lcsc_android_erp.core.datastore.UserPreferences
+import com.example.lcsc_android_erp.core.printer.PrintSettings
 import com.example.lcsc_android_erp.core.printer.PrinterConnectionState
 import com.example.lcsc_android_erp.core.printer.Q5PrinterManager
+import com.example.lcsc_android_erp.core.printer.formatSummary
 import com.example.lcsc_android_erp.core.ui.LocationPickerDialog
 import com.example.lcsc_android_erp.core.ui.LocationPickerOption
 import com.example.lcsc_android_erp.core.ui.MaterialListCard
@@ -121,10 +124,14 @@ fun InboundRoute(
         factory = InboundViewModel.factory(appContainer)
     )
     val uiState = viewModel.uiState.collectAsStateWithLifecycle()
+    val preferences by appContainer.userPreferencesRepository.preferences.collectAsStateWithLifecycle(
+        initialValue = UserPreferences()
+    )
     InboundScreen(
         modifier = modifier,
         uiState = uiState.value,
         q5PrinterManager = appContainer.q5PrinterManager,
+        printSettings = preferences.printSettings,
         onQrScanned = viewModel::onQrScanned,
         onContinueScanning = viewModel::clearScanResult,
         onManualSearch = viewModel::searchManual,
@@ -148,6 +155,7 @@ fun InboundRoute(
 fun InboundScreen(
     uiState: InboundUiState,
     q5PrinterManager: Q5PrinterManager,
+    printSettings: PrintSettings = PrintSettings(),
     onQrScanned: (String) -> Unit,
     onContinueScanning: () -> Unit,
     onManualSearch: (String) -> Unit,
@@ -533,7 +541,9 @@ fun InboundScreen(
                                     coroutineScope.launch {
                                         MaterialQrCodeExporter.createPreviewBitmap(
                                             context = context,
-                                            component = component
+                                            component = component,
+                                            labelWidthMm = printSettings.labelWidthMm,
+                                            labelHeightMm = printSettings.labelHeightMm
                                         ).onSuccess { bitmap ->
                                             qrPreviewBitmap = bitmap
                                         }.onFailure { error ->
@@ -750,6 +760,11 @@ fun InboundScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Text(
+                            text = printSettings.formatSummary(context),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         if (qrPreviewPrinting || printerState.isPrinting) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -782,7 +797,7 @@ fun InboundScreen(
                         onClick = {
                             val bitmap = qrPreviewBitmap ?: return@TextButton
                             qrPreviewPrinting = true
-                            q5PrinterManager.printBitmap(bitmap) { errorMessage ->
+                            q5PrinterManager.printBitmap(bitmap, printSettings) { errorMessage ->
                                 qrPreviewPrinting = false
                                 Toast.makeText(
                                     context,

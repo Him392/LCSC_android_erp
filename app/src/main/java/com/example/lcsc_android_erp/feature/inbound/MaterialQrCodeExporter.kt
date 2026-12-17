@@ -14,10 +14,12 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import com.example.lcsc_android_erp.R
+import com.example.lcsc_android_erp.core.printer.PrintSettings
 import com.example.lcsc_android_erp.core.printer.PrintTypeface
 import com.example.lcsc_android_erp.domain.model.ComponentDetail
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
+import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -25,16 +27,22 @@ import java.util.Date
 import java.util.Locale
 
 object MaterialQrCodeExporter {
+    private const val PIXELS_PER_MM = 24
+
     suspend fun createPreviewBitmap(
         context: Context,
-        component: ComponentDetail
+        component: ComponentDetail,
+        labelWidthMm: Int = PrintSettings.DEFAULT_LABEL_WIDTH_MM,
+        labelHeightMm: Int = PrintSettings.DEFAULT_LABEL_HEIGHT_MM
     ): Result<Bitmap> = withContext(Dispatchers.IO) {
         runCatching {
             val payload = "{on:,pc:${component.partNumber.trim()},pm:,qty:,mc:,cc:,pdi:,hp:}"
             createLabelBitmap(
                 context = context,
                 component = component,
-                qrBitmap = createQrBitmap(payload, size = 720)
+                qrBitmap = createQrBitmap(payload, size = 720),
+                labelWidthMm = labelWidthMm,
+                labelHeightMm = labelHeightMm
             )
         }
     }
@@ -94,10 +102,22 @@ object MaterialQrCodeExporter {
     private fun createLabelBitmap(
         context: Context,
         component: ComponentDetail,
-        qrBitmap: Bitmap
+        qrBitmap: Bitmap,
+        labelWidthMm: Int,
+        labelHeightMm: Int
     ): Bitmap {
-        val width = 1200
-        val height = 720
+        val safeWidthMm = labelWidthMm.coerceIn(
+            PrintSettings.MIN_LABEL_WIDTH_MM,
+            PrintSettings.MAX_LABEL_WIDTH_MM
+        )
+        val safeHeightMm = labelHeightMm.coerceIn(
+            PrintSettings.MIN_LABEL_HEIGHT_MM,
+            PrintSettings.MAX_LABEL_HEIGHT_MM
+        )
+        val width = safeWidthMm * PIXELS_PER_MM
+        val height = safeHeightMm * PIXELS_PER_MM
+        val scale = min(width / 1200f, height / 720f).coerceIn(0.45f, 1.3f)
+
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.parseColor("#F5F7FA"))
@@ -109,7 +129,7 @@ object MaterialQrCodeExporter {
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#DCE3EA")
             style = Paint.Style.STROKE
-            strokeWidth = 2f
+            strokeWidth = (2f * scale).coerceAtLeast(1.5f)
         }
         val mediaBackgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#EEF2F6")
@@ -117,38 +137,58 @@ object MaterialQrCodeExporter {
         }
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#111827")
-            textSize = 74f
+            textSize = 74f * scale
             typeface = PrintTypeface.bold
         }
         val subtitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#5B6470")
-            textSize = 48f
+            textSize = 48f * scale
             typeface = PrintTypeface.regular
         }
         val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#111827")
-            textSize = 48f
+            textSize = 48f * scale
             typeface = PrintTypeface.regular
         }
 
-        val outerPadding = 12f
-        val cardRadius = 28f
-        val contentPadding = 22f
-        val sectionGap = 22f
-        val mediaSize = height - outerPadding * 2f - contentPadding * 2f
+        val outerPadding = 12f * scale
+        val cardRadius = 28f * scale
+        val contentPadding = 22f * scale
+        val sectionGap = 22f * scale
         val cardLeft = outerPadding
         val cardTop = outerPadding
         val cardRight = width - outerPadding
         val cardBottom = height - outerPadding
-        val mediaLeft = cardLeft + contentPadding
-        val mediaTop = cardTop + contentPadding
+        val innerWidth = (cardRight - cardLeft) - contentPadding * 2f
+        val innerHeight = (cardBottom - cardTop) - contentPadding * 2f
+        val isHorizontal = width >= height * 1.15f
+
+        val mediaLeft: Float
+        val mediaTop: Float
+        val mediaSize: Float
+        val textLeft: Float
+        val textTop: Float
+        val textWidth: Int
+
+        if (isHorizontal) {
+            mediaSize = min(innerHeight, innerWidth * 0.58f)
+            mediaLeft = cardLeft + contentPadding
+            mediaTop = cardTop + contentPadding + (innerHeight - mediaSize) / 2f
+            textLeft = mediaLeft + mediaSize + sectionGap
+            textTop = cardTop + contentPadding
+            textWidth = (cardRight - contentPadding - textLeft).toInt().coerceAtLeast(1)
+        } else {
+            mediaSize = min(innerWidth, innerHeight * 0.52f)
+            mediaLeft = cardLeft + contentPadding + (innerWidth - mediaSize) / 2f
+            mediaTop = cardTop + contentPadding
+            textLeft = cardLeft + contentPadding
+            textTop = mediaTop + mediaSize + sectionGap
+            textWidth = innerWidth.toInt().coerceAtLeast(1)
+        }
         val mediaRight = mediaLeft + mediaSize
         val mediaBottom = mediaTop + mediaSize
-        val qrInset = 18f
-        val textLeft = mediaRight + sectionGap
-        val textTop = mediaTop
-        val textRight = cardRight - contentPadding
-        val textWidth = (textRight - textLeft).toInt()
+        val qrInset = 18f * scale
+
         val subtitle = listOfNotNull(component.brand, component.packageName, component.category)
             .filter { it.isNotBlank() }
             .joinToString(" · ")
@@ -169,8 +209,8 @@ object MaterialQrCodeExporter {
         )
         canvas.drawRoundRect(
             RectF(mediaLeft, mediaTop, mediaRight, mediaBottom),
-            22f,
-            22f,
+            22f * scale,
+            22f * scale,
             mediaBackgroundPaint
         )
 
@@ -197,7 +237,7 @@ object MaterialQrCodeExporter {
             maxLines = 3
         )
         if (subtitle.isNotBlank()) {
-            currentY += 8f
+            currentY += 8f * scale
             currentY += drawTextBlock(
                 canvas = canvas,
                 text = subtitle,
@@ -209,7 +249,7 @@ object MaterialQrCodeExporter {
             )
         }
         secondarySummary?.let {
-            currentY += 10f
+            currentY += 10f * scale
             currentY += drawTextBlock(
                 canvas = canvas,
                 text = it,
@@ -220,7 +260,7 @@ object MaterialQrCodeExporter {
                 maxLines = 3
             )
         }
-        currentY += 12f
+        currentY += 12f * scale
         drawTextBlock(
             canvas = canvas,
             text = detailLine,

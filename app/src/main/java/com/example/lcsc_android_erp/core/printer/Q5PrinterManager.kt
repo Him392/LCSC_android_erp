@@ -6,6 +6,8 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.graphics.Bitmap
 import com.example.lcsc_android_erp.R
+import com.example.lcsc_android_erp.core.datastore.UserPreferences
+import com.example.lcsc_android_erp.core.datastore.UserPreferencesRepository
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,12 +38,15 @@ data class Q5PrinterState(
     val connectionSummary: String = "",
     val connectedAddress: String? = null,
     val connectedName: String? = null,
+    val activeDriver: PrinterDriverType? = null,
     val deviceInfo: Q5DeviceInfo? = null,
+    val hmT260LStatus: HmT260LStatus? = null,
     val isPrinting: Boolean = false,
 )
 
 class Q5PrinterManager(
-    private val appContext: Context
+    private val appContext: Context,
+    private val userPreferencesRepository: UserPreferencesRepository? = null,
 ) {
     private val bluetoothAdapter: BluetoothAdapter? by lazy {
         appContext.getSystemService(BluetoothManager::class.java)?.adapter
@@ -57,10 +62,29 @@ class Q5PrinterManager(
     val state: StateFlow<Q5PrinterState> = _state.asStateFlow()
 
     @Volatile
+    private var currentPreferences: UserPreferences = UserPreferences()
+
+    @Volatile
+    private var activeDriver: PrinterDriverType = PrinterDriverType.DELI_Q5
+
+    @Volatile
+    private var awaitingHmT260LStatus: Boolean = false
+
+    @Volatile
     private var receiveBuffer = ByteArray(0)
 
     @Volatile
     private var client: Q5BluetoothClient? = null
+
+    init {
+        userPreferencesRepository?.let { repository ->
+            scope.launch {
+                repository.preferences.collect { preferences ->
+                    currentPreferences = preferences
+                }
+            }
+        }
+    }
 
     fun refreshBondedPrinters(hasBluetoothPermission: Boolean) {
         val adapter = bluetoothAdapter
@@ -137,23 +161,46 @@ class Q5PrinterManager(
             }
             return
         }
+
+        val previousClient = client
+        client = null
+        previousClient?.disconnect()
+
         receiveBuffer = ByteArray(0)
+        awaitingHmT260LStatus = false
+
         val targetPrinter = _state.value.bondedPrinters.firstOrNull { it.address == normalizedAddress }
+        val resolvedDriver = resolveDriverType(
+            printerType = currentPreferences.printerType,
+            deviceName = targetPrinter?.name
+        )
+        activeDriver = resolvedDriver
+
         _state.update {
             it.copy(
                 bluetoothAvailable = true,
                 bluetoothEnabled = true,
                 connectionState = PrinterConnectionState.CONNECTING,
-                connectionSummary = appContext.getString(R.string.printer_status_connecting, targetPrinter?.name ?: normalizedAddress),
+                connectionSummary = appContext.getString(
+                    R.string.printer_status_connecting,
+                    targetPrinter?.name ?: normalizedAddress
+                ),
                 connectedAddress = normalizedAddress,
                 connectedName = targetPrinter?.name,
-                deviceInfo = null
+                activeDriver = resolvedDriver,
+                deviceInfo = null,
+                hmT260LStatus = null
             )
         }
-        client = Q5BluetoothClient(
+
+        lateinit var createdClient: Q5BluetoothClient
+        createdClient = Q5BluetoothClient(
             adapter = adapter,
             onStateChanged = { connectionState, message ->
                 scope.launch {
+                    if (client !== createdClient) {
+                        return@launch
+                    }
                     handleConnectionStateChanged(
                         connectionState = connectionState,
                         message = message,
@@ -164,15 +211,23 @@ class Q5PrinterManager(
             },
             onBytesReceived = { bytes ->
                 scope.launch {
+                    if (client !== createdClient) {
+                        return@launch
+                    }
                     handleIncomingBytes(bytes)
                 }
             }
-        ).also { it.connect(normalizedAddress) }
+        )
+        client = createdClient
+        createdClient.connect(normalizedAddress)
     }
 
     fun disconnect() {
-        client?.disconnect()
+        val currentClient = client
         client = null
+        currentClient?.disconnect()
+        awaitingHmT260LStatus = false
+        receiveBuffer = ByteArray(0)
         _state.update {
             it.copy(
                 bluetoothEnabled = bluetoothAdapter?.isEnabled == true,
@@ -180,13 +235,23 @@ class Q5PrinterManager(
                 connectionSummary = appContext.getString(R.string.printer_status_disconnected),
                 connectedAddress = null,
                 connectedName = null,
+                activeDriver = null,
                 deviceInfo = null,
+                hmT260LStatus = null,
                 isPrinting = false
             )
         }
     }
 
     fun printBitmap(bitmap: Bitmap, onCompleted: (String?) -> Unit) {
+        printBitmap(bitmap, currentPreferences.printSettings, onCompleted)
+    }
+
+    fun printBitmap(
+        bitmap: Bitmap,
+        printSettings: PrintSettings,
+        onCompleted: (String?) -> Unit,
+    ) {
         val currentClient = client
         if (currentClient == null || _state.value.connectionState != PrinterConnectionState.CONNECTED) {
             onCompleted(appContext.getString(R.string.printer_not_connected))
@@ -196,17 +261,129 @@ class Q5PrinterManager(
             onCompleted(appContext.getString(R.string.printer_print_in_progress))
             return
         }
+        val driver = _state.value.activeDriver ?: activeDriver
+        val normalizedSettings = printSettings.normalized()
         _state.update { it.copy(isPrinting = true) }
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
-                Q5ImageEncoder.buildBitmapPrintChunks(bitmap).forEach { chunk ->
-                    if (chunk.bytes.isNotEmpty()) {
-                        currentClient.send(chunk.bytes)
+                when (driver) {
+                    PrinterDriverType.HPRT_HM_T260L -> {
+                        awaitingHmT260LStatus = false
+                        HmT260LImageEncoder.buildBitmapPrintChunks(bitmap, normalizedSettings).forEach { chunk ->
+                            if (chunk.bytes.isNotEmpty()) {
+                                currentClient.send(chunk.bytes)
+                            }
+                            if (chunk.delayAfterMs > 0) {
+                                Thread.sleep(chunk.delayAfterMs)
+                            }
+                        }
                     }
-                    if (chunk.delayAfterMs > 0) {
-                        Thread.sleep(chunk.delayAfterMs)
+
+                    PrinterDriverType.DELI_Q5 -> {
+                        val chunks = Q5ImageEncoder.buildBitmapPrintChunks(bitmap)
+                        repeat(normalizedSettings.copies) {
+                            chunks.forEach { chunk ->
+                                if (chunk.bytes.isNotEmpty()) {
+                                    currentClient.send(chunk.bytes)
+                                }
+                                if (chunk.delayAfterMs > 0) {
+                                    Thread.sleep(chunk.delayAfterMs)
+                                }
+                            }
+                        }
                     }
                 }
+            }
+            withContext(Dispatchers.Main) {
+                _state.update { it.copy(isPrinting = false) }
+                onCompleted(result.exceptionOrNull()?.message)
+            }
+        }
+    }
+
+    fun queryHmT260LStatus(onCompleted: ((String?) -> Unit)? = null) {
+        val currentClient = client
+        if (currentClient == null || _state.value.connectionState != PrinterConnectionState.CONNECTED) {
+            onCompleted?.invoke(appContext.getString(R.string.printer_not_connected))
+            return
+        }
+        if ((_state.value.activeDriver ?: activeDriver) != PrinterDriverType.HPRT_HM_T260L) {
+            onCompleted?.invoke(null)
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val result = runCatching {
+                receiveBuffer = ByteArray(0)
+                awaitingHmT260LStatus = true
+                currentClient.send(HmT260LProtocol.queryStatus)
+            }
+            if (onCompleted != null) {
+                withContext(Dispatchers.Main) {
+                    onCompleted(result.exceptionOrNull()?.message)
+                }
+            }
+        }
+    }
+
+    fun applyHmT260LSettings(
+        settings: PrintSettings = currentPreferences.printSettings,
+        saveToFlash: Boolean = true,
+        onCompleted: (String?) -> Unit,
+    ) {
+        val currentClient = client
+        if (currentClient == null || _state.value.connectionState != PrinterConnectionState.CONNECTED) {
+            onCompleted(appContext.getString(R.string.printer_not_connected))
+            return
+        }
+        if ((_state.value.activeDriver ?: activeDriver) != PrinterDriverType.HPRT_HM_T260L) {
+            onCompleted(null)
+            return
+        }
+        if (_state.value.isPrinting) {
+            onCompleted(appContext.getString(R.string.printer_print_in_progress))
+            return
+        }
+        val normalized = settings.normalized()
+        _state.update { it.copy(isPrinting = true) }
+        scope.launch(Dispatchers.IO) {
+            val result = runCatching {
+                awaitingHmT260LStatus = false
+                currentClient.send(HmT260LProtocol.buildSetDensityCommand(normalized.density))
+                Thread.sleep(40)
+                currentClient.send(HmT260LProtocol.buildSetPaperTypeCommand(normalized.paperType))
+                Thread.sleep(40)
+                if (saveToFlash) {
+                    currentClient.send(HmT260LProtocol.saveParamZone)
+                    Thread.sleep(80)
+                }
+            }
+            withContext(Dispatchers.Main) {
+                _state.update { it.copy(isPrinting = false) }
+                onCompleted(result.exceptionOrNull()?.message)
+            }
+        }
+    }
+
+    fun printHmT260LSelfTest(onCompleted: (String?) -> Unit) {
+        val currentClient = client
+        if (currentClient == null || _state.value.connectionState != PrinterConnectionState.CONNECTED) {
+            onCompleted(appContext.getString(R.string.printer_not_connected))
+            return
+        }
+        if ((_state.value.activeDriver ?: activeDriver) != PrinterDriverType.HPRT_HM_T260L) {
+            onCompleted(null)
+            return
+        }
+        if (_state.value.isPrinting) {
+            onCompleted(appContext.getString(R.string.printer_print_in_progress))
+            return
+        }
+        _state.update { it.copy(isPrinting = true) }
+        scope.launch(Dispatchers.IO) {
+            val result = runCatching {
+                awaitingHmT260LStatus = false
+                currentClient.send(HmT260LProtocol.printSelfTest)
+                Thread.sleep(150)
             }
             withContext(Dispatchers.Main) {
                 _state.update { it.copy(isPrinting = false) }
@@ -227,7 +404,7 @@ class Q5PrinterManager(
             }
             .sortedWith(
                 compareBy<BondedPrinter>(
-                    { !it.name.startsWith("Q5", ignoreCase = true) },
+                    { !isRecognizedPrinterName(it.name) },
                     { it.name },
                     { it.address }
                 )
@@ -257,7 +434,16 @@ class Q5PrinterManager(
             }
 
             PrinterConnectionState.CONNECTED -> {
-                val targetName = fallbackName ?: _state.value.connectedName ?: address
+                val discoveredName = message
+                    .takeIf { it.startsWith("connected to ") }
+                    ?.removePrefix("connected to ")
+                    ?.takeIf { it.isNotBlank() && !it.equals(address, ignoreCase = true) }
+                val targetName = fallbackName ?: discoveredName ?: _state.value.connectedName ?: address
+                val resolvedDriver = resolveDriverType(
+                    printerType = currentPreferences.printerType,
+                    deviceName = targetName
+                )
+                activeDriver = resolvedDriver
                 _state.update {
                     it.copy(
                         bluetoothEnabled = bluetoothAdapter?.isEnabled == true,
@@ -267,10 +453,14 @@ class Q5PrinterManager(
                             targetName
                         ),
                         connectedAddress = address,
-                        connectedName = targetName
+                        connectedName = targetName,
+                        activeDriver = resolvedDriver
                     )
                 }
-                queryDeviceInfo()
+                when (resolvedDriver) {
+                    PrinterDriverType.DELI_Q5 -> queryQ5DeviceInfo()
+                    PrinterDriverType.HPRT_HM_T260L -> queryHmT260LStatus()
+                }
             }
 
             PrinterConnectionState.DISCONNECTED -> {
@@ -279,6 +469,8 @@ class Q5PrinterManager(
                 } else {
                     R.string.printer_status_disconnected
                 }
+                awaitingHmT260LStatus = false
+                receiveBuffer = ByteArray(0)
                 _state.update {
                     it.copy(
                         bluetoothEnabled = bluetoothAdapter?.isEnabled == true,
@@ -286,7 +478,9 @@ class Q5PrinterManager(
                         connectionSummary = appContext.getString(summaryRes),
                         connectedAddress = null,
                         connectedName = null,
+                        activeDriver = null,
                         deviceInfo = null,
+                        hmT260LStatus = null,
                         isPrinting = false
                     )
                 }
@@ -295,6 +489,13 @@ class Q5PrinterManager(
     }
 
     private fun handleIncomingBytes(bytes: ByteArray) {
+        when (activeDriver) {
+            PrinterDriverType.DELI_Q5 -> handleQ5IncomingBytes(bytes)
+            PrinterDriverType.HPRT_HM_T260L -> handleHmT260LIncomingBytes(bytes)
+        }
+    }
+
+    private fun handleQ5IncomingBytes(bytes: ByteArray) {
         receiveBuffer += bytes
         val (frames, remaining) = Q5Protocol.tryExtractFrames(receiveBuffer)
         receiveBuffer = remaining
@@ -309,7 +510,10 @@ class Q5PrinterManager(
                         it.copy(
                             connectedName = deviceInfo.name,
                             deviceInfo = deviceInfo,
-                            connectionSummary = appContext.getString(R.string.printer_status_connected, deviceInfo.name)
+                            connectionSummary = appContext.getString(
+                                R.string.printer_status_connected,
+                                deviceInfo.name
+                            )
                         )
                     }
                 }
@@ -317,10 +521,54 @@ class Q5PrinterManager(
         }
     }
 
-    private fun queryDeviceInfo() {
+    private fun handleHmT260LIncomingBytes(bytes: ByteArray) {
+        if (!awaitingHmT260LStatus) {
+            return
+        }
+        receiveBuffer += bytes
+        if (receiveBuffer.size < HmT260LProtocol.STATUS_FRAME_LENGTH) {
+            return
+        }
+        val status = HmT260LProtocol.parseStatusFrame(receiveBuffer)
+        if (status != null) {
+            awaitingHmT260LStatus = false
+            receiveBuffer = ByteArray(0)
+            _state.update { it.copy(hmT260LStatus = status) }
+        } else if (receiveBuffer.size > 64) {
+            awaitingHmT260LStatus = false
+            receiveBuffer = ByteArray(0)
+        }
+    }
+
+    private fun queryQ5DeviceInfo() {
         scope.launch(Dispatchers.IO) {
             runCatching {
                 client?.send(Q5Protocol.queryDeviceInfo)
+            }
+        }
+    }
+
+    companion object {
+        fun isDeliQ5Name(deviceName: String?): Boolean {
+            if (deviceName.isNullOrBlank()) return false
+            return deviceName.contains("Q5", ignoreCase = true) ||
+                deviceName.contains("DELI", ignoreCase = true) ||
+                deviceName.contains("得力", ignoreCase = true)
+        }
+
+        fun isRecognizedPrinterName(deviceName: String?): Boolean {
+            return isDeliQ5Name(deviceName) || HmT260LProtocol.matchesDeviceName(deviceName)
+        }
+
+        fun resolveDriverType(printerType: String, deviceName: String?): PrinterDriverType {
+            return when (printerType) {
+                UserPreferencesRepository.PRINTER_TYPE_HPRT_HM_T260L -> PrinterDriverType.HPRT_HM_T260L
+                UserPreferencesRepository.PRINTER_TYPE_DELI_Q5 -> PrinterDriverType.DELI_Q5
+                else -> if (HmT260LProtocol.matchesDeviceName(deviceName)) {
+                    PrinterDriverType.HPRT_HM_T260L
+                } else {
+                    PrinterDriverType.DELI_Q5
+                }
             }
         }
     }

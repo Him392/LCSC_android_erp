@@ -98,8 +98,11 @@ import coil3.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import com.example.lcsc_android_erp.LcscApplication
 import com.example.lcsc_android_erp.R
+import com.example.lcsc_android_erp.core.datastore.UserPreferences
+import com.example.lcsc_android_erp.core.printer.PrintSettings
 import com.example.lcsc_android_erp.core.printer.PrinterConnectionState
 import com.example.lcsc_android_erp.core.printer.Q5PrinterManager
+import com.example.lcsc_android_erp.core.printer.formatSummary
 import com.example.lcsc_android_erp.core.ui.LocationPickerDialog
 import com.example.lcsc_android_erp.core.ui.LocationPickerOption
 import com.example.lcsc_android_erp.core.ui.performCopyFeedback
@@ -133,6 +136,9 @@ fun InventoryRoute(
         factory = InventoryViewModel.factory(appContainer)
     )
     val uiState = viewModel.uiState.collectAsStateWithLifecycle()
+    val preferences by appContainer.userPreferencesRepository.preferences.collectAsStateWithLifecycle(
+        initialValue = UserPreferences()
+    )
 
     LaunchedEffect(resetToOverviewSignal) {
         viewModel.dismissLocationDetail()
@@ -148,6 +154,7 @@ fun InventoryRoute(
         modifier = modifier,
         uiState = uiState.value,
         q5PrinterManager = appContainer.q5PrinterManager,
+        printSettings = preferences.printSettings,
         onLocationSelected = viewModel::onLocationSelected,
         onDismissLocationDetail = viewModel::dismissLocationDetail,
         onOpenLocationSettings = viewModel::openLocationSettings,
@@ -176,6 +183,7 @@ fun InventoryRoute(
 fun InventoryScreen(
     uiState: InventoryUiState,
     q5PrinterManager: Q5PrinterManager,
+    printSettings: PrintSettings = PrintSettings(),
     onLocationSelected: (StockLocationCell) -> Unit,
     onDismissLocationDetail: () -> Unit,
     onOpenLocationSettings: (Long) -> Unit,
@@ -289,6 +297,7 @@ fun InventoryScreen(
                 cell = uiState.selectedLocation,
                 items = uiState.selectedLocationItems,
                 q5PrinterManager = q5PrinterManager,
+                printSettings = printSettings,
                 onBack = onDismissLocationDetail,
                 onSave = onUpdateLocation,
                 onClearUpdateLocationError = onClearUpdateLocationError,
@@ -625,6 +634,7 @@ private fun InventoryLocationDetailScreen(
     cell: StockLocationCell,
     items: List<LocationInventoryItem>,
     q5PrinterManager: Q5PrinterManager,
+    printSettings: PrintSettings,
     onBack: () -> Unit,
     onSave: (Long, String, String?, String?, String, (String?) -> Unit) -> Unit,
     onClearUpdateLocationError: () -> Unit,
@@ -696,14 +706,22 @@ private fun InventoryLocationDetailScreen(
         onOpenInventoryItemHandled()
     }
 
-    LaunchedEffect(showPrintLabelDialog, cell.id, items.size) {
+    LaunchedEffect(
+        showPrintLabelDialog,
+        cell.id,
+        items.size,
+        printSettings.labelWidthMm,
+        printSettings.labelHeightMm
+    ) {
         if (!showPrintLabelDialog) {
             return@LaunchedEffect
         }
         LocationLabelExporter.createPreviewBitmap(
             context = context,
             cell = cell,
-            inventoryCount = items.size
+            inventoryCount = items.size,
+            labelWidthMm = printSettings.labelWidthMm,
+            labelHeightMm = printSettings.labelHeightMm
         ).onSuccess { bitmap ->
             locationLabelBitmap = bitmap
         }.onFailure { error ->
@@ -1114,6 +1132,11 @@ private fun InventoryLocationDetailScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Text(
+                            text = printSettings.formatSummary(context),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         if (locationLabelPrinting || printerState.isPrinting) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1144,7 +1167,7 @@ private fun InventoryLocationDetailScreen(
                         onClick = {
                             val bitmap = locationLabelBitmap ?: return@TextButton
                             locationLabelPrinting = true
-                            q5PrinterManager.printBitmap(bitmap) { errorMessage ->
+                            q5PrinterManager.printBitmap(bitmap, printSettings) { errorMessage ->
                                 locationLabelPrinting = false
                                 Toast.makeText(
                                     context,

@@ -14,25 +14,33 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import com.example.lcsc_android_erp.R
+import com.example.lcsc_android_erp.core.printer.PrintSettings
 import com.example.lcsc_android_erp.core.printer.PrintTypeface
 import com.example.lcsc_android_erp.domain.model.StockLocationCell
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 object LocationLabelExporter {
+    private const val PIXELS_PER_MM = 24
+
     suspend fun createPreviewBitmap(
         context: Context,
         cell: StockLocationCell,
-        inventoryCount: Int
+        inventoryCount: Int,
+        labelWidthMm: Int = PrintSettings.DEFAULT_LABEL_WIDTH_MM,
+        labelHeightMm: Int = PrintSettings.DEFAULT_LABEL_HEIGHT_MM
     ): Result<Bitmap> = withContext(Dispatchers.IO) {
         runCatching {
             createLabelBitmap(
                 context = context,
                 cell = cell,
-                inventoryCount = inventoryCount
+                inventoryCount = inventoryCount,
+                labelWidthMm = labelWidthMm,
+                labelHeightMm = labelHeightMm
             )
         }
     }
@@ -78,10 +86,22 @@ object LocationLabelExporter {
     private fun createLabelBitmap(
         context: Context,
         cell: StockLocationCell,
-        inventoryCount: Int
+        inventoryCount: Int,
+        labelWidthMm: Int,
+        labelHeightMm: Int
     ): Bitmap {
-        val width = 1200
-        val height = 720
+        val safeWidthMm = labelWidthMm.coerceIn(
+            PrintSettings.MIN_LABEL_WIDTH_MM,
+            PrintSettings.MAX_LABEL_WIDTH_MM
+        )
+        val safeHeightMm = labelHeightMm.coerceIn(
+            PrintSettings.MIN_LABEL_HEIGHT_MM,
+            PrintSettings.MAX_LABEL_HEIGHT_MM
+        )
+        val width = safeWidthMm * PIXELS_PER_MM
+        val height = safeHeightMm * PIXELS_PER_MM
+        val scale = min(width / 1200f, height / 720f).coerceIn(0.45f, 1.3f)
+
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.parseColor("#F5F7FA"))
@@ -93,7 +113,7 @@ object LocationLabelExporter {
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#DCE3EA")
             style = Paint.Style.STROKE
-            strokeWidth = 2f
+            strokeWidth = (2f * scale).coerceAtLeast(1.5f)
         }
         val mediaBackgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#EEF2F6")
@@ -101,44 +121,63 @@ object LocationLabelExporter {
         }
         val codePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#111827")
-            textSize = 460f
+            textSize = 460f * scale
             textAlign = Paint.Align.CENTER
             typeface = PrintTypeface.bold
         }
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#111827")
-            textSize = 74f
+            textSize = 74f * scale
             typeface = PrintTypeface.bold
         }
         val subtitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#5B6470")
-            textSize = 48f
+            textSize = 48f * scale
             typeface = PrintTypeface.regular
         }
         val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#111827")
-            textSize = 48f
+            textSize = 48f * scale
             typeface = PrintTypeface.regular
         }
 
-        val outerPadding = 12f
-        val cardRadius = 28f
-        val contentPadding = 22f
-        val sectionGap = 22f
-        val mediaSize = height - outerPadding * 2f - contentPadding * 2f
+        val outerPadding = 12f * scale
+        val cardRadius = 28f * scale
+        val contentPadding = 22f * scale
+        val sectionGap = 22f * scale
         val cardLeft = outerPadding
         val cardTop = outerPadding
         val cardRight = width - outerPadding
         val cardBottom = height - outerPadding
-        val mediaLeft = cardLeft + contentPadding
-        val mediaTop = cardTop + contentPadding
+        val innerWidth = (cardRight - cardLeft) - contentPadding * 2f
+        val innerHeight = (cardBottom - cardTop) - contentPadding * 2f
+        val isHorizontal = width >= height * 1.15f
+
+        val mediaLeft: Float
+        val mediaTop: Float
+        val mediaSize: Float
+        val textLeft: Float
+        val textTop: Float
+        val textWidth: Int
+
+        if (isHorizontal) {
+            mediaSize = min(innerHeight, innerWidth * 0.58f)
+            mediaLeft = cardLeft + contentPadding
+            mediaTop = cardTop + contentPadding + (innerHeight - mediaSize) / 2f
+            textLeft = mediaLeft + mediaSize + sectionGap
+            textTop = cardTop + contentPadding
+            textWidth = (cardRight - contentPadding - textLeft).toInt().coerceAtLeast(1)
+        } else {
+            mediaSize = min(innerWidth, innerHeight * 0.52f)
+            mediaLeft = cardLeft + contentPadding + (innerWidth - mediaSize) / 2f
+            mediaTop = cardTop + contentPadding
+            textLeft = cardLeft + contentPadding
+            textTop = mediaTop + mediaSize + sectionGap
+            textWidth = innerWidth.toInt().coerceAtLeast(1)
+        }
         val mediaRight = mediaLeft + mediaSize
         val mediaBottom = mediaTop + mediaSize
-        val qrInset = 18f
-        val textLeft = mediaRight + sectionGap
-        val textTop = mediaTop
-        val textRight = cardRight - contentPadding
-        val textWidth = (textRight - textLeft).toInt()
+
         val title = cell.displayName?.takeIf { it.isNotBlank() }
             ?: context.getString(R.string.inventory_location_label_type)
         val subtitle = context.getString(R.string.inventory_location_label_type)
@@ -162,19 +201,19 @@ object LocationLabelExporter {
         )
         canvas.drawRoundRect(
             RectF(mediaLeft, mediaTop, mediaRight, mediaBottom),
-            22f,
-            22f,
+            22f * scale,
+            22f * scale,
             mediaBackgroundPaint
         )
         val codeText = cell.code.trim().ifBlank { "-" }
-        val codeInset = 36f
+        val codeInset = 36f * scale
         codePaint.textSize = fitSingleLineTextSize(
             paint = codePaint,
             text = codeText,
             maxWidth = (mediaSize - codeInset * 2f).coerceAtLeast(1f),
             maxHeight = (mediaSize - codeInset * 2f).coerceAtLeast(1f),
-            minSize = 120f,
-            maxSize = 460f
+            minSize = 48f * scale,
+            maxSize = 460f * scale
         )
         val codeBaseline = mediaTop + mediaSize / 2f - (codePaint.descent() + codePaint.ascent()) / 2f
         canvas.drawText(
@@ -186,11 +225,11 @@ object LocationLabelExporter {
 
         var currentY = textTop
         currentY += drawTextBlock(canvas, title, titlePaint, textLeft, currentY, textWidth, 3)
-        currentY += 8f
+        currentY += 8f * scale
         currentY += drawTextBlock(canvas, subtitle, subtitlePaint, textLeft, currentY, textWidth, 2)
-        currentY += 10f
+        currentY += 10f * scale
         currentY += drawTextBlock(canvas, countLine, bodyPaint, textLeft, currentY, textWidth, 2)
-        currentY += 10f
+        currentY += 10f * scale
         drawTextBlock(canvas, quantityLine, bodyPaint, textLeft, currentY, textWidth, 2)
         return bitmap
     }
