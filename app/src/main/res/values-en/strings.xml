@@ -341,5 +341,7 @@
     <string name="printer_action_print_test_label">Print Test Label</string>
     <string name="printer_open_settings">Printer Settings</string>
     <string name="settings_printer">Printer &amp; Print Settings</string>
+    <string name="settings_show_printer_tab">Show Printer Tab</string>
+    <string name="settings_show_printer_tab_summary">Display the Printer tab in the bottom bar; still accessible from Settings and label previews when off</string>
     <string name="printer_settings_summary">%1$d×%2$d mm · Density: %3$s · %4$s · %5$d copy(s)</string>
 </resources>

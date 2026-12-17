@@ -20,6 +20,7 @@ data class UserPreferences(
     val bomPartBindings: Map<String, String> = emptyMap(),
     val recentLocationColors: List<String> = emptyList(),
     val printerType: String = UserPreferencesRepository.PRINTER_TYPE_AUTO,
+    val showPrinterTab: Boolean = false,
     val printSettings: PrintSettings = PrintSettings()
 )
 
@@ -43,6 +44,7 @@ class UserPreferencesRepository(
                         it == PRINTER_TYPE_HPRT_HM_T260L
                 }
                 ?: PRINTER_TYPE_AUTO,
+            showPrinterTab = preferences[SHOW_PRINTER_TAB] ?: false,
             printSettings = PrintSettings(
                 labelWidthMm = preferences[PRINT_LABEL_WIDTH_MM] ?: PrintSettings.DEFAULT_LABEL_WIDTH_MM,
                 labelHeightMm = preferences[PRINT_LABEL_HEIGHT_MM] ?: PrintSettings.DEFAULT_LABEL_HEIGHT_MM,
@@ -118,6 +120,12 @@ class UserPreferencesRepository(
         }
         dataStore.edit { preferences ->
             preferences[PRINTER_TYPE] = normalizedType
+        }
+    }
+
+    suspend fun setShowPrinterTab(show: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[SHOW_PRINTER_TAB] = show
         }
     }
 
@@ -226,6 +234,7 @@ class UserPreferencesRepository(
         val BOM_PART_BINDINGS = stringPreferencesKey("bom_part_bindings")
         val RECENT_LOCATION_COLORS = stringPreferencesKey("recent_location_colors")
         val PRINTER_TYPE = stringPreferencesKey("printer_type")
+        val SHOW_PRINTER_TAB = booleanPreferencesKey("show_printer_tab")
         val PRINT_LABEL_WIDTH_MM = intPreferencesKey("print_label_width_mm")
         val PRINT_LABEL_HEIGHT_MM = intPreferencesKey("print_label_height_mm")
         val PRINT_DENSITY = intPreferencesKey("print_density")

@@ -22,15 +22,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.lcsc_android_erp.LcscApplication
 import com.example.lcsc_android_erp.R
+import com.example.lcsc_android_erp.core.datastore.UserPreferences
 import com.example.lcsc_android_erp.feature.home.HomeRoute
 import com.example.lcsc_android_erp.feature.inbound.InboundRoute
 import com.example.lcsc_android_erp.feature.inventory.InventoryOpenRequest
@@ -41,10 +45,25 @@ import com.example.lcsc_android_erp.feature.settings.SettingsRoute
 
 @Composable
 fun LcscApp() {
+    val appContainer = (LocalContext.current.applicationContext as LcscApplication).appContainer
+    val preferences by appContainer.userPreferencesRepository.preferences.collectAsStateWithLifecycle(
+        initialValue = UserPreferences()
+    )
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
-    val items = topLevelDestinations
+    val items = remember(preferences.showPrinterTab) {
+        buildList {
+            add(Destination.Home)
+            add(Destination.Inbound)
+            add(Destination.Search)
+            if (preferences.showPrinterTab) {
+                add(Destination.Printer)
+            }
+            add(Destination.Inventory)
+            add(Destination.Settings)
+        }
+    }
     var inventoryResetToOverviewSignal by remember { mutableIntStateOf(0) }
     var inventoryOpenRequestSignal by remember { mutableIntStateOf(0) }
     var inventoryOpenRequest by remember { mutableStateOf<InventoryOpenRequest?>(null) }
@@ -65,12 +84,18 @@ fun LcscApp() {
     }
 
     val jumpToPrinter: () -> Unit = {
-        navController.navigate(Destination.Printer.route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
+        if (preferences.showPrinterTab) {
+            navController.navigate(Destination.Printer.route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
             }
-            launchSingleTop = true
-            restoreState = true
+        } else {
+            navController.navigate(Destination.Printer.route) {
+                launchSingleTop = true
+            }
         }
     }
 
@@ -141,7 +166,9 @@ fun LcscApp() {
                 SearchRoute(onViewInventoryItem = jumpToInventoryItem)
             }
             composable(Destination.Printer.route) {
-                PrinterRoute()
+                PrinterRoute(
+                    onBack = if (preferences.showPrinterTab) null else ({ navController.popBackStack() })
+                )
             }
             composable(Destination.Inventory.route) {
                 InventoryRoute(
@@ -170,12 +197,3 @@ private sealed class Destination(
     data object Inventory : Destination("inventory", R.string.nav_inventory, Icons.Outlined.Inventory2)
     data object Settings : Destination("settings", R.string.nav_settings, Icons.Outlined.Settings)
 }
-
-private val topLevelDestinations = listOf(
-    Destination.Home,
-    Destination.Inbound,
-    Destination.Search,
-    Destination.Printer,
-    Destination.Inventory,
-    Destination.Settings
-)

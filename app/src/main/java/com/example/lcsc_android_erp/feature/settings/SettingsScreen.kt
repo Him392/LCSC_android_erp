@@ -22,12 +22,14 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -49,6 +51,7 @@ import com.example.lcsc_android_erp.core.printer.formatSummary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 private const val GITHUB_URL = "https://github.com/BrokenClient/LCSC_android_erp"
 private const val GITEE_URL = "https://gitee.com/BrokenClient/LCSC_android_erp"
@@ -68,6 +71,7 @@ fun SettingsRoute(
     val preferences by appContainer.userPreferencesRepository.preferences.collectAsStateWithLifecycle(
         initialValue = UserPreferences()
     )
+    val coroutineScope = rememberCoroutineScope()
     val printerSubtitle = buildString {
         append(
             if (printerState.connectionState == PrinterConnectionState.CONNECTED) {
@@ -83,6 +87,12 @@ fun SettingsRoute(
         modifier = modifier,
         uiState = uiState.value,
         printerSummary = printerSubtitle,
+        showPrinterTab = preferences.showPrinterTab,
+        onShowPrinterTabChange = { show ->
+            coroutineScope.launch {
+                appContainer.userPreferencesRepository.setShowPrinterTab(show)
+            }
+        },
         onOpenPrinterSettings = onOpenPrinterSettings,
         onLanguageSelected = viewModel::onLanguageSelected,
         onExportInventory = viewModel::exportInventory,
@@ -95,6 +105,8 @@ fun SettingsRoute(
 fun SettingsScreen(
     uiState: SettingsUiState,
     printerSummary: String = "",
+    showPrinterTab: Boolean = false,
+    onShowPrinterTabChange: (Boolean) -> Unit = {},
     onOpenPrinterSettings: () -> Unit = {},
     onLanguageSelected: (String) -> Unit,
     onExportInventory: (android.net.Uri) -> Unit,
@@ -142,6 +154,13 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_printer),
                         subtitle = printerSummary.ifBlank { stringResource(R.string.printer_status_idle) },
                         onClick = onOpenPrinterSettings
+                    )
+                    HorizontalDivider()
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_show_printer_tab),
+                        subtitle = stringResource(R.string.settings_show_printer_tab_summary),
+                        checked = showPrinterTab,
+                        onCheckedChange = onShowPrinterTabChange
                     )
                     HorizontalDivider()
                     SettingsActionRow(
@@ -300,6 +319,43 @@ private fun SettingsActionRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange
+        )
     }
 }
 
